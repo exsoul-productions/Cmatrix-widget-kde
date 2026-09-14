@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+                          http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+    <group name="General">
+        <entry name="effectSpeed" type="Int">
+            <label>Tick interval in milliseconds</label>
+            <default>55</default>
+        </entry>
+        <entry name="fontSize" type="Int">
+            <label>Glyph size in pixels</label>
+            <default>14</default>
+        </entry>
+        <entry name="density" type="Int">
+            <label>Percentage of columns raining</label>
+            <default>60</default>
+        </entry>
+        <entry name="headColor" type="String">
+            <label>Color of the falling head characters</label>
+            <default>#ccffcc</default>
+        </entry>
+        <entry name="trailColor" type="String">
+            <label>Color of the fading trail characters</label>
+            <default>#00e600</default>
+        </entry>
+        <entry name="charset" type="String">
+            <label>Character set</label>
+            <default>katakana</default>
+        </entry>
+        <entry name="rainbow" type="Bool">
+            <label>Rainbow mode (cmatrix -r)</label>
+            <default>false</default>
+        </entry>
+        <entry name="bold" type="Bool">
+            <label>Bold characters (cmatrix -b)</label>
+            <default>false</default>
+        </entry>
+        <entry name="async" type="Bool">
+            <label>Asynchronous scroll (cmatrix -a)</label>
+            <default>true</default>
+        </entry>
+        <entry name="oldStyle" type="Bool">
+            <label>Old-style scrolling (cmatrix -o)</label>
+            <default>false</default>
+        </entry>
+        <entry name="allBold" type="Bool">
+            <label>All bold characters (cmatrix -B)</label>
+            <default>false</default>
+        </entry>
+        <entry name="vividRainbow" type="Bool">
+            <label>Vivid rainbow, faster color changes (cmatrix -R)</label>
+            <default>false</default>
+        </entry>
+    </group>
+</kcfg>
