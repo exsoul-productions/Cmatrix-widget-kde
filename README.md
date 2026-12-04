@@ -31,3 +31,12 @@ The resulting `.zip` can be uploaded to [store.kde.org](https://store.kde.org).
 
 ## License
 GPL-2.0-or-later
+
+## Development
+`tools/` holds the benchmark harness used to measure CPU use: `bench.sh`,
+`measure.sh`, `compare.sh`, `parity.sh`, and `reference/CMatrixReference.qml`
+(the pre-optimisation renderer, kept as the state-parity oracle).
+
+## Credits
+Based on the original CMatrix plasmoid by [welchjrmxshtr](https://github.com/welchjrmxshtr)
+(v1.2, preserved on the `v1.2-original` branch).
