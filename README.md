@@ -31,3 +31,7 @@ The resulting `.zip` can be uploaded to [store.kde.org](https://store.kde.org).
 
 ## License
 GPL-2.0-or-later
+
+## Credits
+Original version by [welchjrmxshtr](https://github.com/welchjrmxshtr) (v1.2).
+Performance work continues on the `main` branch.
