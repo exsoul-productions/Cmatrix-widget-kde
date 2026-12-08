@@ -8,6 +8,11 @@
 // animation constants (speeds, cooldowns, fade rate, colour thresholds) are
 // identical to the original implementation, so the rain looks exactly the
 // same.
+//
+// Every glyph is blitted from an atlas that is drawn at the exact cell size,
+// so nothing is rescaled and the rain stays sharp. Cells sit on the original
+// monospace grid, and the atlas cell is as wide as the widest character of the
+// charset: a katakana glyph is full width, a monospace Latin glyph is not.
 
 import QtQuick
 
@@ -115,6 +120,24 @@ Item {
         property bool gridValid: false
         property var stat: ({ ticks: 0, ms: 0, maxMs: 0, since: 0, live: 0 })
 
+        // Atlas bookkeeping. Compared field by field so a tick does not build
+        // and throw away a key string.
+        property real hue: 0
+        property real atlasHue: -1
+        property int atlasPx: -1
+        property int atlasCellW: -1
+        property int atlasCh: -1
+        property int atlasLen: -1
+        property bool atlasTrailBold: false
+        property bool atlasHeadBold: false
+        property color atlasTrailColorValue: "transparent"
+        property color atlasHeadColorValue: "transparent"
+        property var srcX: null
+        property var srcY: null
+        property var srcW: null
+        property int paintCw: 0
+        property int paintCh: 0
+
         // Deterministic xorshift32 so frames can be compared between
         // implementations; 0 means "use Math.random()" like the widget always
         // did.
@@ -171,6 +194,7 @@ Item {
         function applyRainbow() {
             const step = root.vividRainbow ? 0.3 : 0.08;
             const hue = (engine.tickCount * step) % 360;
+            engine.hue = hue;
             root.rainbowHead = engine.hsvToColor(hue / 360, 0.9, 1.0);
             root.rainbowTrail = engine.hsvToColor(hue / 360, 0.9, 0.55);
         }
@@ -352,27 +376,37 @@ Item {
                 return;
             }
 
-            const cw = root.glyphW;
-            const chh = root.glyphH;
             const cols = s.cols;
             const rows = s.rows;
             const glyph = s.glyph;
             const life = s.life;
             const flash = s.flash;
             const n = root.charsetChars.length;
-            const perRow = engine.atlasPerRow;
+            const srcX = engine.srcX;
+            const srcY = engine.srcY;
+            const srcW = engine.srcW;
             const trail = atlasTrail.status === Image.Ready ? atlasTrail : null;
             const head = atlasHead.status === Image.Ready ? atlasHead : null;
             const white = atlasFlash.status === Image.Ready ? atlasFlash : null;
 
-            ctx.clearRect(0, 0, root.width, root.height);
+            ctx.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
+            if (srcX === null || srcW === null) {
+                return;
+            }
+
+            // Cells keep the original monospace grid; each glyph is copied at
+            // its own width, so a full-width katakana glyph is never cut off
+            // and is never squashed into a Latin cell.
+            const pw = engine.paintCw;
+            const ph = engine.paintCh;
+            if (pw <= 0 || ph <= 0) {
+                return;
+            }
 
             let c = 0;
             let r = 0;
             let i = 0;
             let g = 0;
-            let sx = 0;
-            let sy = 0;
 
             // Trails: one atlas, per-glyph alpha.
             if (trail !== null) {
@@ -388,10 +422,9 @@ Item {
                         if (g < 0 || g >= n) {
                             continue;
                         }
-                        sx = (g % perRow) * cw;
-                        sy = Math.floor(g / perRow) * chh;
                         ctx.globalAlpha = 0.2 + 0.8 * l;
-                        ctx.drawImage(trail, sx, sy, cw, chh, c * cw, r * chh, cw, chh);
+                        ctx.drawImage(trail, srcX[g], srcY[g], srcW[g], ph,
+                                      c * pw, r * ph, srcW[g], ph);
                     }
                 }
             }
@@ -413,45 +446,97 @@ Item {
                     if (img === null) {
                         continue;
                     }
-                    sx = (g % perRow) * cw;
-                    sy = Math.floor(g / perRow) * chh;
-                    ctx.drawImage(img, sx, sy, cw, chh, c * cw, r * chh, cw, chh);
+                    ctx.drawImage(img, srcX[g], srcY[g], srcW[g], ph,
+                                  c * pw, r * ph, srcW[g], ph);
                 }
             }
         }
 
         // Rebuild the glyph atlases when the charset, font or colours change.
-        // In rainbow mode the colours move every few ticks; the atlas is then
-        // throttled, which is invisible in a hue cycle that lasts minutes.
+        // The comparison is field by field: a tick that changes nothing must
+        // not build a string, and must not touch the Image sources.
         function syncAtlases() {
             const px = root.fontPx;
             const cw = Math.max(4, root.glyphW);
             const ch = Math.max(4, root.glyphH);
             const chars = root.charsetChars;
+            const len = chars.length;
             const trailBold = root.allBold;
             const headBold = root.allBold || root.bold;
-            const key = px + "|" + cw + "|" + ch + "|" + chars.length
-                    + "|" + trailBold + "|" + headBold
-                    + "|" + String(root.activeTrailColor)
-                    + "|" + String(root.activeHeadColor);
-            if (key === engine.atlasKey) {
+            const trailColor = root.activeTrailColor;
+            const headColor = root.activeHeadColor;
+            if (px === engine.atlasPx && cw === engine.paintCw && ch === engine.atlasCh
+                    && len === engine.atlasLen
+                    && trailBold === engine.atlasTrailBold
+                    && headBold === engine.atlasHeadBold
+                    && trailColor === engine.atlasTrailColorValue
+                    && headColor === engine.atlasHeadColorValue) {
                 return;
             }
             if (root.rainbowActive) {
+                // Rainbow moves the hue a fraction of a degree per tick, and a
+                // rebuild decodes three SVGs. Wait for a few degrees: the step
+                // is not visible, and the hitches stop repeating.
                 const now = Date.now();
-                if (now - engine.atlasStamp < 400) {
+                if (now - engine.atlasStamp < 350) {
+                    return;
+                }
+                let d = Math.abs(engine.hue - engine.atlasHue);
+                if (d > 180) {
+                    d = 360 - d;
+                }
+                if (engine.atlasHue >= 0 && d < 4) {
                     return;
                 }
                 engine.atlasStamp = now;
+                engine.atlasHue = engine.hue;
             }
-            engine.atlasKey = key;
-            atlasTrail.source = engine.atlasUrl(px, trailBold, root.activeTrailColor);
-            atlasHead.source = engine.atlasUrl(px, headBold, root.activeHeadColor);
-            atlasFlash.source = engine.atlasUrl(px, headBold, "#ffffff");
+            engine.atlasPx = px;
+            engine.paintCw = cw;
+            engine.atlasCh = ch;
+            engine.atlasLen = len;
+            engine.atlasTrailBold = trailBold;
+            engine.atlasHeadBold = headBold;
+            engine.atlasTrailColorValue = trailColor;
+            engine.atlasHeadColorValue = headColor;
+
+            engine.paintCh = ch;
+
+            // The atlas cell must hold the widest character of the charset.
+            // Measured with the same font engine the old Text items used: a
+            // full-width katakana glyph needs about twice the space of a
+            // monospace Latin one. A narrower cell cuts the glyph and leaves
+            // its cut edge at the start of the next cell, which is what made
+            // the rain look broken.
+            const perRow = engine.atlasPerRow;
+            if (engine.srcX === null || engine.srcX.length !== len) {
+                engine.srcX = new Int32Array(len);
+                engine.srcY = new Int32Array(len);
+                engine.srcW = new Int32Array(len);
+            }
+            const srcX = engine.srcX;
+            const srcY = engine.srcY;
+            const srcW = engine.srcW;
+            let cellW = cw;
+            for (let i = 0; i < len; ++i) {
+                // Two pixels of padding for ink that leans past the advance.
+                srcW[i] = Math.ceil(fm.advanceWidth(chars.charAt(i))) + 2;
+                if (srcW[i] > cellW) {
+                    cellW = srcW[i];
+                }
+            }
+            for (let i = 0; i < len; ++i) {
+                srcX[i] = (i % perRow) * cellW;
+                srcY[i] = Math.floor(i / perRow) * ch;
+            }
+            engine.atlasCellW = cellW;
+
+            atlasTrail.source = engine.atlasUrl(px, trailBold, trailColor, cellW, ch);
+            atlasHead.source = engine.atlasUrl(px, headBold, headColor, cellW, ch);
+            atlasFlash.source = engine.atlasUrl(px, headBold, "#ffffff", cellW, ch);
         }
 
         property int atlasPerRow: 16
-        property string atlasKey: ""
         property int atlasStamp: 0
 
         function colorHex(c) {
@@ -486,16 +571,17 @@ Item {
         // One SVG holding every glyph of the charset in a fixed grid, at the
         // same cell size and baseline the old Text items used, so a blit of
         // the right cell lands exactly where a Text item would have drawn.
-        function atlasUrl(px, bold, color) {
+        function atlasUrl(px, bold, color, cw, ch) {
+            // cw is the widest glyph cell, not the grid cell: every glyph is
+            // drawn at full size inside its own cell.
             const chars = root.charsetChars;
             const n = chars.length;
-            const cw = Math.max(4, root.glyphW);
-            const ch = Math.max(4, root.glyphH);
             const perRow = engine.atlasPerRow;
             const rowsCount = Math.ceil(n / perRow);
             const w = perRow * cw;
             const h = rowsCount * ch;
-            const ascent = fm.ascent;
+            // Baseline at the same relative place the old Text items put it.
+            const ascent = fm.ascent * Math.min(1, px / Math.max(1, root.fontPx));
             let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">'
                     + '<g font-family="monospace" font-size="' + px + '"'
                     + (bold ? ' font-weight="bold"' : '')
@@ -520,7 +606,7 @@ Item {
         id: atlasTrail
         visible: false
         asynchronous: false
-        cache: true
+        cache: false
         source: ""
         onStatusChanged: if (status === Image.Ready) rainCanvas.requestPaint()
     }
@@ -528,7 +614,7 @@ Item {
         id: atlasHead
         visible: false
         asynchronous: false
-        cache: true
+        cache: false
         source: ""
         onStatusChanged: if (status === Image.Ready) rainCanvas.requestPaint()
     }
@@ -536,19 +622,19 @@ Item {
         id: atlasFlash
         visible: false
         asynchronous: false
-        cache: true
+        cache: false
         source: ""
         onStatusChanged: if (status === Image.Ready) rainCanvas.requestPaint()
     }
 
     Canvas {
         id: rainCanvas
-        anchors.fill: parent
+        // Always painted at the native size of the widget: the scene graph
+        // never scales the surface, so the glyphs stay sharp.
+        width: Math.round(root.width)
+        height: Math.round(root.height)
         renderStrategy: Canvas.Immediate
-        onPaint: {
-            const ctx = rainCanvas.getContext("2d");
-            engine.paint(ctx);
-        }
+        onPaint: engine.paint(rainCanvas.getContext("2d"))
     }
 
     function updateMetrics() {
