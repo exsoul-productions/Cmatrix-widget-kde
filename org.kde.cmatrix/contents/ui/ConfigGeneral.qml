@@ -16,7 +16,15 @@ Item {
             yellow:   ["#ffffcc", "#e6e600"],
             cyan:     ["#ccffff", "#00e6e6"],
             magenta:  ["#ffccff", "#e600e6"],
-            orange:   ["#ffe0b3", "#ff8000"]
+            orange:   ["#ffe0b3", "#ff8000"],
+            pride:    ["#ff5555", "#cc00cc"],
+            lesbian:  ["#d52d00", "#a30262"],
+            gay:      ["#078d70", "#27549b"],
+            bisexual: ["#d60270", "#0038a8"],
+            transgender: ["#5bcefa", "#f5a9b8"],
+            questioning: ["#b57edc", "#ffffff"],
+            asexual:  ["#6b3fa0", "#a3a3a3"],
+            demisexual:["#333333", "#800080"]
         };
     }
 
@@ -253,6 +261,14 @@ Item {
                     { text: "cyan" },
                     { text: "magenta" },
                     { text: "orange" },
+                    { text: "pride" },
+                    { text: "lesbian" },
+                    { text: "gay" },
+                    { text: "bisexual" },
+                    { text: "transgender" },
+                    { text: "questioning" },
+                    { text: "asexual" },
+                    { text: "demisexual" },
                     { text: "custom" }
                 ]
                 textRole: "text"
