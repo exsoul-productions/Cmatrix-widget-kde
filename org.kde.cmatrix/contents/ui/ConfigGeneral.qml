@@ -16,7 +16,12 @@ Item {
             yellow:   ["#ffffcc", "#e6e600"],
             cyan:     ["#ccffff", "#00e6e6"],
             magenta:  ["#ffccff", "#e600e6"],
-            orange:   ["#ffe0b3", "#ff8000"],
+            orange:   ["#ffe0b3", "#ff8000"]
+        };
+    }
+
+    function pridePresets() {
+        return {
             pride:    ["#ff5555", "#cc00cc"],
             lesbian:  ["#d52d00", "#a30262"],
             gay:      ["#078d70", "#27549b"],
@@ -47,6 +52,34 @@ Item {
         Plasmoid.configuration.trailColor = p[1];
     }
 
+    function applyPridePreset(name) {
+        var p = pridePresets()[name];
+        if (!p) {
+            return;
+        }
+        Plasmoid.configuration.headColor = p[0];
+        Plasmoid.configuration.trailColor = p[1];
+    }
+
+    function syncPrideCombo() {
+        var p = pridePresets();
+        var head = Plasmoid.configuration.headColor;
+        var trail = Plasmoid.configuration.trailColor;
+        var found = "select theme";
+        for (var key in p) {
+            if (p[key][0] === head && p[key][1] === trail) {
+                found = key;
+                break;
+            }
+        }
+        for (var i = 0; i < prideCombo.model.length; ++i) {
+            if (prideCombo.model[i].text === found) {
+                prideCombo.currentIndex = i;
+                break;
+            }
+        }
+    }
+
     function syncColorCombo() {
         var name = presetForColors(Plasmoid.configuration.headColor, Plasmoid.configuration.trailColor);
         for (var i = 0; i < colorCombo.model.length; ++i) {
@@ -55,6 +88,15 @@ Item {
                 break;
             }
         }
+        syncPrideCombo();
+        updateSelectionState();
+    }
+
+    function updateSelectionState() {
+        var prideActive = prideCombo.currentIndex > 0;
+        colorCombo.enabled = !prideActive;
+        headColorButton.enabled = !prideActive;
+        trailColorButton.enabled = !prideActive;
     }
 
     ColumnLayout {
@@ -261,6 +303,35 @@ Item {
                     { text: "cyan" },
                     { text: "magenta" },
                     { text: "orange" },
+                    { text: "custom" }
+                ]
+                textRole: "text"
+                Component.onCompleted: {
+                    var name = presetForColors(Plasmoid.configuration.headColor, Plasmoid.configuration.trailColor);
+                    for (var i = 0; i < model.length; ++i) {
+                        if (model[i].text === name) {
+                            currentIndex = i;
+                            break;
+                        }
+                    }
+                }
+                onActivated: {
+                    prideCombo.currentIndex = 0;
+                    applyColorPreset(textAt(currentIndex));
+                    updateSelectionState();
+                }
+            }
+
+            Label {
+                text: "Pride theme"
+                Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+            }
+            ComboBox {
+                id: prideCombo
+                Layout.fillWidth: true
+                Layout.minimumWidth: 120
+                model: [
+                    { text: "select theme" },
                     { text: "pride" },
                     { text: "lesbian" },
                     { text: "gay" },
@@ -268,12 +339,20 @@ Item {
                     { text: "transgender" },
                     { text: "questioning" },
                     { text: "asexual" },
-                    { text: "demisexual" },
-                    { text: "custom" }
+                    { text: "demisexual" }
                 ]
                 textRole: "text"
                 Component.onCompleted: syncColorCombo()
-                onActivated: applyColorPreset(textAt(currentIndex))
+                onActivated: {
+                    var name = textAt(currentIndex);
+                    if (name === "select theme") {
+                        updateSelectionState();
+                        return;
+                    }
+                    applyPridePreset(name);
+                    syncColorCombo();
+                    updateSelectionState();
+                }
             }
         }
 
